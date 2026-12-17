@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { artistProfile, audioTracks } from "@/data/artist";
 import { useAudioPlayer } from "./AudioProvider";
+import { AudioSpectrumBars } from "./AudioSpectrumBars";
 
 function formatSeconds(sec: number) {
   const m = Math.floor(sec / 60);
@@ -28,7 +29,6 @@ export function MusicSection() {
     currentTime,
     duration,
     volume,
-    frequencyData,
     playTrack,
     nextTrack,
     prevTrack,
@@ -109,20 +109,12 @@ export function MusicSection() {
                 </p>
 
                 {/* Live Spectrum Visualizer */}
-                <div
-                  className="mt-5 flex h-10 items-end gap-1 rounded-xl border border-[#D99B52]/15 bg-[#080706]/80 px-3 py-2"
-                  aria-hidden="true"
-                >
-                  {frequencyData.map((val, idx) => (
-                    <span
-                      key={idx}
-                      className="flex-1 rounded-full bg-gradient-to-t from-[#7C2323] via-[#D99B52] to-[#ECC084] transition-all duration-100"
-                      style={{
-                        height: `${Math.max(12, Math.round(val * 100))}%`,
-                        opacity: isPlaying ? 0.95 : 0.25,
-                      }}
-                    />
-                  ))}
+                <div className="mt-5 rounded-xl border border-[#D99B52]/15 bg-[#080706]/80 px-3 py-2">
+                  <AudioSpectrumBars
+                    barCount={18}
+                    heightClass="h-6 w-full justify-between"
+                    barWidthClass="flex-1"
+                  />
                 </div>
 
                 {/* Seek Bar */}

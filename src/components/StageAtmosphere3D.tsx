@@ -6,13 +6,8 @@ import { useAudioPlayer } from "./AudioProvider";
 
 export function StageAtmosphere3D() {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const energyRef = useRef(0);
   const [fallbackMode, setFallbackMode] = useState(false);
-  const { audioEnergy, isPlaying } = useAudioPlayer();
-
-  useEffect(() => {
-    energyRef.current = isPlaying ? audioEnergy : 0;
-  }, [audioEnergy, isPlaying]);
+  const { getAudioEnergy } = useAudioPlayer();
 
   useEffect(() => {
     const container = mountRef.current;
@@ -30,7 +25,7 @@ export function StageAtmosphere3D() {
     try {
       renderer = new THREE.WebGLRenderer({
         alpha: true,
-        antialias: true,
+        antialias: false,
         powerPreference: "high-performance",
       });
     } catch {
@@ -39,7 +34,7 @@ export function StageAtmosphere3D() {
     }
 
     const isMobile = window.innerWidth < 768;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.25 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
 
@@ -52,10 +47,8 @@ export function StageAtmosphere3D() {
     );
     camera.position.set(0, 0.3, 6.2);
 
-    // Acoustic particle wave field
-    const count = isMobile ? 420 : 1050;
+    const count = isMobile ? 220 : 480;
     const positions = new Float32Array(count * 3);
-    const basePositions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
 
     const goldColor = new THREE.Color("#D99B52");
@@ -66,17 +59,10 @@ export function StageAtmosphere3D() {
       const i3 = i * 3;
       const radius = 0.8 + Math.random() * 5.2;
       const theta = Math.random() * Math.PI * 2;
-      const x = Math.cos(theta) * radius;
-      const y = (Math.random() - 0.5) * 3.6;
-      const z = Math.sin(theta) * radius * 0.65 - 1.2;
 
-      positions[i3] = x;
-      positions[i3 + 1] = y;
-      positions[i3 + 2] = z;
-
-      basePositions[i3] = x;
-      basePositions[i3 + 1] = y;
-      basePositions[i3 + 2] = z;
+      positions[i3] = Math.cos(theta) * radius;
+      positions[i3 + 1] = (Math.random() - 0.5) * 3.6;
+      positions[i3 + 2] = Math.sin(theta) * radius * 0.65 - 1.2;
 
       const mix = Math.random();
       const c =
@@ -91,10 +77,10 @@ export function StageAtmosphere3D() {
     geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
     const material = new THREE.PointsMaterial({
-      size: isMobile ? 0.036 : 0.028,
+      size: isMobile ? 0.042 : 0.032,
       vertexColors: true,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.62,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -102,8 +88,7 @@ export function StageAtmosphere3D() {
     const particles = new THREE.Points(geometry, material);
     scene.add(particles);
 
-    // Subtle acoustic resonance ring
-    const ringGeo = new THREE.TorusGeometry(2.15, 0.008, 12, 120);
+    const ringGeo = new THREE.TorusGeometry(2.15, 0.008, 12, 96);
     const ringMat = new THREE.MeshBasicMaterial({
       color: "#D99B52",
       transparent: true,
@@ -116,8 +101,8 @@ export function StageAtmosphere3D() {
 
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
     const onPointerMove = (e: PointerEvent) => {
-      pointer.tx = (e.clientX / window.innerWidth - 0.5) * 0.8;
-      pointer.ty = (e.clientY / window.innerHeight - 0.5) * 0.5;
+      pointer.tx = (e.clientX / window.innerWidth - 0.5) * 0.7;
+      pointer.ty = (e.clientY / window.innerHeight - 0.5) * 0.45;
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
@@ -129,48 +114,58 @@ export function StageAtmosphere3D() {
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", onResize, { passive: true });
 
     let rafId = 0;
+    let isVisible = true;
     const clock = new THREE.Clock();
 
     const animate = () => {
-      const t = clock.getElapsedTime();
-      const energy = energyRef.current;
-
-      pointer.x += (pointer.tx - pointer.x) * 0.04;
-      pointer.y += (pointer.ty - pointer.y) * 0.04;
-
-      const posAttr = geometry.getAttribute("position") as THREE.BufferAttribute;
-      const arr = posAttr.array as Float32Array;
-      const waveAmp = 0.09 + energy * 0.35;
-
-      for (let i = 0; i < count; i++) {
-        const i3 = i * 3;
-        const bx = basePositions[i3];
-        const by = basePositions[i3 + 1];
-        arr[i3 + 1] =
-          by + Math.sin(t * 0.9 + bx * 0.85) * waveAmp;
+      if (!isVisible) {
+        rafId = 0;
+        return;
       }
-      posAttr.needsUpdate = true;
 
+      const t = clock.getElapsedTime();
+      const energy = getAudioEnergy();
+
+      pointer.x += (pointer.tx - pointer.x) * 0.05;
+      pointer.y += (pointer.ty - pointer.y) * 0.05;
+
+      // Pure GPU matrix transforms — zero per-frame CPU buffer re-uploads
       particles.rotation.y = t * 0.035 + pointer.x * 0.25;
       particles.rotation.x = pointer.y * 0.18;
+      particles.position.y = Math.sin(t * 0.6) * (0.06 + energy * 0.12);
 
-      const ringScale = 1 + energy * 0.14;
+      const ringScale = 1 + energy * 0.12;
       ring.scale.set(ringScale, ringScale, ringScale);
       ring.rotation.z = t * 0.08;
-      ringMat.opacity = 0.14 + energy * 0.24;
-      material.opacity = 0.55 + energy * 0.3;
+      ringMat.opacity = 0.14 + energy * 0.22;
+      material.opacity = 0.55 + energy * 0.28;
 
       renderer.render(scene, camera);
       rafId = window.requestAnimationFrame(animate);
     };
 
+    // Pause WebGL completely whenever hero is scrolled out of view
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isVisible = entry.isIntersecting;
+        if (isVisible && rafId === 0) {
+          rafId = window.requestAnimationFrame(animate);
+        }
+      },
+      { threshold: 0.01 }
+    );
+    observer.observe(container);
+
     rafId = window.requestAnimationFrame(animate);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("resize", onResize);
       geometry.dispose();
@@ -182,7 +177,7 @@ export function StageAtmosphere3D() {
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [getAudioEnergy]);
 
   if (fallbackMode) {
     return (

@@ -2,20 +2,16 @@
 
 import React, { useEffect, useRef } from "react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowDown, ArrowUpRight, Disc3, Pause, Play } from "lucide-react";
 import { artistProfile } from "@/data/artist";
 import { useAudioPlayer } from "./AudioProvider";
+import { AudioSpectrumBars } from "./AudioSpectrumBars";
 import { StageAtmosphere3D } from "./StageAtmosphere3D";
-
-gsap.registerPlugin(ScrollTrigger);
 
 export function HeroSection() {
   const sectionRef = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
-  const portraitRef = useRef<HTMLDivElement | null>(null);
-  const backdropRef = useRef<HTMLDivElement | null>(null);
-  const { isPlaying, currentTrack, playTrack, frequencyData } = useAudioPlayer();
+  const { isPlaying, currentTrack, playTrack } = useAudioPlayer();
 
   useEffect(() => {
     const prefersReduced = window.matchMedia(
@@ -26,41 +22,13 @@ export function HeroSection() {
     const ctx = gsap.context(() => {
       // Movie-title entrance choreography
       gsap.from(".hero-stagger", {
-        y: 34,
+        y: 28,
         opacity: 0,
-        duration: 0.95,
-        stagger: 0.1,
+        duration: 0.85,
+        stagger: 0.09,
         ease: "power3.out",
         clearProps: "transform",
       });
-
-      // Scroll-driven layered parallax
-      if (portraitRef.current) {
-        gsap.to(portraitRef.current, {
-          yPercent: 10,
-          ease: "none",
-          scrollTrigger: {
-            trigger: sectionRef.current,
-            start: "top top",
-            end: "bottom top",
-            scrub: true,
-          },
-        });
-      }
-
-      if (backdropRef.current) {
-        gsap.to(backdropRef.current, {
-          scale: 1.08,
-          yPercent: 14,
-          ease: "none",
-          scrollTrigger: {
-            trigger: sectionRef.current,
-            start: "top top",
-            end: "bottom top",
-            scrub: true,
-          },
-        });
-      }
     }, sectionRef);
 
     return () => ctx.revert();
@@ -74,13 +42,13 @@ export function HeroSection() {
     >
       {/* Atmospheric Concert Stage Backdrop */}
       <div
-        ref={backdropRef}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-0 opacity-20"
       >
         <img
           src={artistProfile.heroStageBackdrop}
           alt=""
+          decoding="async"
           className="h-full w-full object-cover object-center filter saturate-75 contrast-110"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#080706] via-[#080706]/85 to-[#080706]/70" />
@@ -186,7 +154,6 @@ export function HeroSection() {
 
         {/* Right Layered Portrait Stage */}
         <div
-          ref={portraitRef}
           className="hero-stagger relative mx-auto w-full max-w-[440px] lg:col-span-5 lg:max-w-none"
         >
           {/* Floating Acoustic Badge anchored at upper-right outside soundcheck bar */}
@@ -244,18 +211,7 @@ export function HeroSection() {
                 </div>
               </button>
 
-              <div className="flex h-7 shrink-0 items-end gap-[3px]" aria-hidden="true">
-                {frequencyData.slice(0, 8).map((val, idx) => (
-                  <span
-                    key={idx}
-                    className="w-[3px] rounded-full bg-[#D99B52] transition-all duration-100"
-                    style={{
-                      height: `${Math.max(18, Math.round(val * 100))}%`,
-                      opacity: isPlaying ? 0.95 : 0.3,
-                    }}
-                  />
-                ))}
-              </div>
+              <AudioSpectrumBars barCount={8} heightClass="h-7" className="shrink-0" />
             </div>
           </div>
         </div>

@@ -55,7 +55,7 @@ export function FloatingPlayer() {
         className="fixed right-4 bottom-4 left-4 z-50 mx-auto max-w-2xl sm:left-auto sm:right-6 sm:w-auto"
       >
         {isPlayerMinimized ? (
-          <div className="ml-auto flex w-fit items-center gap-2 rounded-full border border-[#D99B52]/40 bg-[#12100E]/95 px-3 py-2 shadow-2xl backdrop-blur-lg">
+          <div className="ml-auto flex w-fit items-center gap-2 rounded-full border border-[#D99B52]/40 bg-[#12100E]/95 px-3 py-2 shadow-2xl">
             <button
               type="button"
               onClick={togglePlay}
@@ -93,7 +93,7 @@ export function FloatingPlayer() {
             </button>
           </div>
         ) : (
-          <div className="rounded-2xl border border-[#D99B52]/35 bg-[#12100E]/95 p-3 shadow-[0_24px_70px_rgba(0,0,0,0.75)] backdrop-blur-xl sm:min-w-[490px] sm:px-4 sm:py-3">
+          <div className="rounded-2xl border border-[#D99B52]/35 bg-[#12100E]/95 p-3 shadow-[0_24px_70px_rgba(0,0,0,0.75)] sm:min-w-[490px] sm:px-4 sm:py-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <img

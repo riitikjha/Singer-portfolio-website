@@ -67,10 +67,10 @@ export function Navbar() {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${
+        className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
           scrolled
-            ? "border-b border-[#D99B52]/20 bg-[#080706]/85 backdrop-blur-lg"
-            : "bg-gradient-to-b from-[#080706]/80 via-[#080706]/30 to-transparent"
+            ? "border-b border-[#D99B52]/20 bg-[#080706]/95"
+            : "bg-gradient-to-b from-[#080706]/85 via-[#080706]/35 to-transparent"
         }`}
       >
         <div className="mx-auto flex max-w-[1480px] items-center justify-between px-5 py-4 sm:px-8 lg:px-12">

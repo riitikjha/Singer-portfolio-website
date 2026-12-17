@@ -12,6 +12,8 @@ import React, {
 import { MotionConfig } from "framer-motion";
 import { audioTracks, type AudioTrack } from "@/data/artist";
 
+type AudioFrameListener = (bars: number[], energy: number) => void;
+
 interface AudioContextValue {
   tracks: AudioTrack[];
   currentTrack: AudioTrack;
@@ -23,8 +25,6 @@ interface AudioContextValue {
   volume: number;
   hasInteracted: boolean;
   isPlayerMinimized: boolean;
-  frequencyData: number[];
-  audioEnergy: number;
   playTrack: (trackId?: string) => void;
   togglePlay: () => void;
   stopPlayback: () => void;
@@ -34,6 +34,8 @@ interface AudioContextValue {
   toggleMute: () => void;
   setVolume: (val: number) => void;
   setPlayerMinimized: (val: boolean) => void;
+  getAudioEnergy: () => number;
+  subscribeAudioFrame: (listener: AudioFrameListener) => () => void;
 }
 
 const AudioPlayerContext = createContext<AudioContextValue | null>(null);
@@ -48,13 +50,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const [measuredDuration, setMeasuredDuration] = useState<number>(
     audioTracks[0].durationSeconds
   );
-  // Show player immediately on website open so visitor can stop/control the opening song
   const [hasInteracted, setHasInteracted] = useState(true);
   const [isPlayerMinimized, setPlayerMinimized] = useState(false);
-  const [frequencyData, setFrequencyData] = useState<number[]>(
-    Array.from({ length: 18 }, () => 0.14)
-  );
-  const [audioEnergy, setAudioEnergy] = useState(0);
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const webAudioRef = useRef<AudioContext | null>(null);
@@ -62,6 +59,10 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const mediaSourceConnectedRef = useRef(false);
   const rafRef = useRef<number | null>(null);
   const userStoppedRef = useRef(false);
+  const lastReportedSecRef = useRef(-1);
+
+  const audioEnergyRef = useRef(0);
+  const frameListenersRef = useRef<Set<AudioFrameListener>>(new Set());
 
   const currentTrack = useMemo(
     () => audioTracks.find((t) => t.id === currentTrackId) ?? audioTracks[0],
@@ -101,8 +102,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Attempt automatic playback on website open; if browser blocks autoplay,
-  // automatically start on the visitor's very first interaction unless they clicked Stop.
+  // Attempt automatic playback on website open; fallback cleanly to first interaction
   useEffect(() => {
     const el = ensureAudioElement();
     if (!el) return;
@@ -141,7 +141,6 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     tryAutoplay();
 
     const onFirstGesture = (e: Event) => {
-      // Do not auto-start if user explicitly clicked Stop / Pause / Mute controls
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-audio-stop-control]")) {
         return;
@@ -175,18 +174,21 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
       cleanupGestureListeners();
     };
-    // Run once on initial website mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Attach audio element event listeners
+  // Attach audio element event listeners (throttled to whole-second updates to avoid React re-render jank)
   useEffect(() => {
     const el = ensureAudioElement();
     if (!el) return;
 
     const onTimeUpdate = () => {
       if (!Number.isNaN(el.currentTime)) {
-        setCurrentTime(el.currentTime);
+        const wholeSec = Math.floor(el.currentTime);
+        if (wholeSec !== lastReportedSecRef.current) {
+          lastReportedSecRef.current = wholeSec;
+          setCurrentTime(wholeSec);
+        }
       }
     };
     const onLoadedMeta = () => {
@@ -201,6 +203,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     const onEnded = () => {
       const idx = audioTracks.findIndex((t) => t.id === currentTrackId);
       const next = audioTracks[(idx + 1) % audioTracks.length];
+      lastReportedSecRef.current = -1;
       setCurrentTrackId(next.id);
       setCurrentTime(0);
       setIsPlaying(true);
@@ -226,6 +229,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     if (el.src !== targetUrl) {
       el.src = currentTrack.audioSrc;
       setMeasuredDuration(currentTrack.durationSeconds);
+      lastReportedSecRef.current = 0;
       setCurrentTime(0);
     }
 
@@ -252,43 +256,50 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     volume,
   ]);
 
-  // Live frequency spectrum & energy animation loop
+  // Zero-re-render spectrum & energy update loop (~30fps via subscriber refs)
   useEffect(() => {
-    const updateSpectrum = () => {
-      if (isPlaying && analyserRef.current) {
-        const buffer = new Uint8Array(analyserRef.current.frequencyBinCount);
-        analyserRef.current.getByteFrequencyData(buffer);
-        const bars = Array.from({ length: 18 }, (_, i) => {
-          const val = buffer[i % buffer.length] / 255;
-          return Math.max(0.14, Math.min(1, val * 1.4));
-        });
-        const avg = bars.reduce((sum, v) => sum + v, 0) / bars.length;
-        setFrequencyData(bars);
-        setAudioEnergy(avg);
-      } else if (isPlaying) {
-        const now = Date.now() / 240;
-        const bars = Array.from(
-          { length: 18 },
-          (_, i) => 0.25 + 0.45 * Math.abs(Math.sin(now + i * 0.55))
-        );
-        setFrequencyData(bars);
-        setAudioEnergy(0.5);
-      } else {
-        setFrequencyData(Array.from({ length: 18 }, () => 0.14));
-        setAudioEnergy(0);
+    if (!isPlaying) {
+      audioEnergyRef.current = 0;
+      const idleBars = Array.from({ length: 18 }, () => 0.16);
+      frameListenersRef.current.forEach((cb) => cb(idleBars, 0));
+      return;
+    }
+
+    let lastTick = 0;
+    const buffer = analyserRef.current
+      ? new Uint8Array(analyserRef.current.frequencyBinCount)
+      : null;
+
+    const updateSpectrum = (now: number) => {
+      if (now - lastTick >= 33) {
+        lastTick = now;
+        let bars: number[];
+        let energy: number;
+
+        if (analyserRef.current && buffer) {
+          analyserRef.current.getByteFrequencyData(buffer);
+          bars = Array.from({ length: 18 }, (_, i) => {
+            const val = buffer[i % buffer.length] / 255;
+            return Math.max(0.16, Math.min(1, val * 1.4));
+          });
+          energy = bars.reduce((sum, v) => sum + v, 0) / bars.length;
+        } else {
+          const t = now / 240;
+          bars = Array.from(
+            { length: 18 },
+            (_, i) => 0.24 + 0.48 * Math.abs(Math.sin(t + i * 0.55))
+          );
+          energy = 0.45;
+        }
+
+        audioEnergyRef.current = energy;
+        frameListenersRef.current.forEach((cb) => cb(bars, energy));
       }
 
-      if (isPlaying) {
-        rafRef.current = window.requestAnimationFrame(updateSpectrum);
-      }
+      rafRef.current = window.requestAnimationFrame(updateSpectrum);
     };
 
-    if (isPlaying) {
-      rafRef.current = window.requestAnimationFrame(updateSpectrum);
-    } else {
-      setFrequencyData(Array.from({ length: 18 }, () => 0.14));
-      setAudioEnergy(0);
-    }
+    rafRef.current = window.requestAnimationFrame(updateSpectrum);
 
     return () => {
       if (rafRef.current !== null) {
@@ -315,6 +326,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       setHasInteracted(true);
       setPlayerMinimized(false);
       if (trackId && trackId !== currentTrackId) {
+        lastReportedSecRef.current = 0;
         setCurrentTrackId(trackId);
         setCurrentTime(0);
         setIsPlaying(true);
@@ -342,6 +354,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     userStoppedRef.current = true;
     setAwaitingGesture(false);
     setIsPlaying(false);
+    lastReportedSecRef.current = 0;
     setCurrentTime(0);
     if (audioElRef.current) {
       audioElRef.current.pause();
@@ -353,6 +366,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     userStoppedRef.current = false;
     setAwaitingGesture(false);
     setHasInteracted(true);
+    lastReportedSecRef.current = 0;
     const idx = audioTracks.findIndex((t) => t.id === currentTrackId);
     const next = audioTracks[(idx + 1) % audioTracks.length];
     setCurrentTrackId(next.id);
@@ -364,6 +378,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     userStoppedRef.current = false;
     setAwaitingGesture(false);
     setHasInteracted(true);
+    lastReportedSecRef.current = 0;
     const idx = audioTracks.findIndex((t) => t.id === currentTrackId);
     const prev = audioTracks[(idx - 1 + audioTracks.length) % audioTracks.length];
     setCurrentTrackId(prev.id);
@@ -374,6 +389,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const seekTo = useCallback(
     (seconds: number) => {
       const clamped = Math.max(0, Math.min(measuredDuration, seconds));
+      lastReportedSecRef.current = Math.floor(clamped);
       setCurrentTime(clamped);
       if (audioElRef.current) {
         audioElRef.current.currentTime = clamped;
@@ -397,6 +413,15 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     [isMuted]
   );
 
+  const getAudioEnergy = useCallback(() => audioEnergyRef.current, []);
+
+  const subscribeAudioFrame = useCallback((listener: AudioFrameListener) => {
+    frameListenersRef.current.add(listener);
+    return () => {
+      frameListenersRef.current.delete(listener);
+    };
+  }, []);
+
   const value = useMemo<AudioContextValue>(
     () => ({
       tracks: audioTracks,
@@ -409,8 +434,6 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       volume,
       hasInteracted,
       isPlayerMinimized,
-      frequencyData,
-      audioEnergy,
       playTrack,
       togglePlay,
       stopPlayback,
@@ -420,6 +443,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       toggleMute,
       setVolume,
       setPlayerMinimized,
+      getAudioEnergy,
+      subscribeAudioFrame,
     }),
     [
       currentTrack,
@@ -431,8 +456,6 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       volume,
       hasInteracted,
       isPlayerMinimized,
-      frequencyData,
-      audioEnergy,
       playTrack,
       togglePlay,
       stopPlayback,
@@ -441,6 +464,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       seekTo,
       toggleMute,
       setVolume,
+      getAudioEnergy,
+      subscribeAudioFrame,
     ]
   );
 

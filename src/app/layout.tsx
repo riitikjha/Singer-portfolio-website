@@ -47,7 +47,6 @@ export default function RootLayout({
       <body className="min-h-screen bg-[#080706] text-[#F5F0E8] antialiased selection:bg-[#D99B52]/30">
         <SmoothScrollProvider>
           <AudioProvider>
-            <div className="film-grain fixed inset-0 z-[60]" aria-hidden="true" />
             <Navbar />
             {children}
           </AudioProvider>
