@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+:root {
+  --font-display: "Syne";
+  --font-serif: "Newsreader";
+  --font-sans: "Plus Jakarta Sans";
+  --font-mono: "JetBrains Mono";
+  --bg-noir: #080706;
+  --bg-bronze: #12100e;
+  --bg-ivory-paper: #ede7dc;
+  --bg-ivory-deep: #e2dacb;
+  --ink-ivory: #f5f0e8;
+  --ink-stone: #9d9589;
+  --ink-obsidian: #0e0c0a;
+  --accent-gold: #d99b52;
+  --accent-gold-bright: #ecc084;
+  --accent-crimson: #7c2323;
+  --hairline-gold: rgba(217, 155, 82, 0.22);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-noir);
+    color: var(--ink-ivory);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+
+  body {
+    background-color: var(--bg-noir);
+    color: var(--ink-ivory);
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: rgba(217, 155, 82, 0.32);
+    color: var(--ink-ivory);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display), sans-serif;
+}
+
+.font-serif-editorial {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono), monospace;
+}
+
+/* Subtle cinema film grain */
+.film-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.048'/%3E%3C/svg%3E");
+  pointer-events: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #080706;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(217, 155, 82, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(217, 155, 82, 0.56);
+}
+
+@keyframes slowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-vinyl-spin {
+  animation: slowSpin 14s linear infinite;
+}
+
+.animate-vinyl-paused {
+  animation: slowSpin 14s linear infinite;
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-vinyl-spin {
+    animation: none;
+  }
+}
